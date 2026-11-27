@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llm-relay-bench: reproducible latency and fidelity test for LLM API relays</title><meta name="description" content="Open method and stdlib Python script to measure TTFT, error rate, prompt caching and usage accounting of any Claude Code / Codex CLI / OpenAI-compatible API relay.">
+<link rel="canonical" href="https://ethan-cur.github.io/llm-relay-bench/">
+<style>body{margin:0;font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2328;background:#fff}main{max-width:900px;margin:0 auto;padding:28px 18px 60px}
+a{color:#0969da}pre{background:#f6f8fa;padding:12px;border-radius:6px;overflow:auto;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}code{background:#f6f8fa;padding:1px 4px;border-radius:4px;font-size:90%}pre code{background:none;padding:0}
+table{border-collapse:collapse;display:block;overflow:auto}td,th{border:1px solid #d0d7de;padding:6px 10px;vertical-align:top}th{background:#f6f8fa}h1,h2{border-bottom:1px solid #d8dee4;padding-bottom:.3em}
+.gh{float:right;font-size:14px}</style></head><body><main><a class="gh" href="https://github.com/ethan-cur/llm-relay-bench">View on GitHub</a>
+<h1>llm-relay-bench</h1>
+<p><strong>An open, reproducible way to measure an LLM API relay or gateway: time to first token, error rate, prompt caching and usage accounting, for Claude Code, Codex CLI and OpenAI-compatible clients.</strong></p>
+<p>One Python 3 file, standard library only. Run it yourself, from your own network, against any relay (including ours). Results are JSON so they can be diffed, plotted or published as open data.</p>
+<blockquote>
+<p>Why: "fast" and "stable" are the two words every API relay uses, and almost none publish a method you can rerun. This repo is that method. It does not rank anyone; it gives you the numbers from where you sit.</p>
+</blockquote>
+<h2>What it measures</h2>
+<table>
+<thead>
+<tr>
+<th>Probe</th>
+<th>What it sends</th>
+<th>What it reports</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Latency (<code>--runs N</code>)</td>
+<td>N tiny <strong>streamed</strong> requests (<code>"Reply with exactly: pong"</code>, <code>max_tokens</code> 16), each with a random nonce so nothing is served from a response cache</td>
+<td>status per run, error rate, <strong>TTFT</strong> median and p90, total time median</td>
+</tr>
+<tr>
+<td>Fidelity, Anthropic</td>
+<td>Same ~1,300-token system prefix with <code>cache_control</code> twice</td>
+<td><code>model</code> echoed back, usage fields present, whether total prompt tokens match across calls, whether the 2nd call reports <code>cache_read_input_tokens</code></td>
+</tr>
+<tr>
+<td>Fidelity, OpenAI</td>
+<td>One chat completion</td>
+<td><code>model</code> echoed back, <code>prompt + completion == total</code></td>
+</tr>
+<tr>
+<td>Bad key</td>
+<td>Request with an invalid key</td>
+<td>Expect a <strong>JSON 401/403</strong>, not a 200 or an HTML page</td>
+</tr>
+</tbody>
+</table>
+<p>Protocols: Anthropic Messages (<code>/v1/messages</code>, what Claude Code uses), OpenAI Chat Completions, and OpenAI Responses (what Codex CLI uses with <code>wire_api = "responses"</code>).</p>
+<h2>Usage</h2>
+<pre><code class="language-bash">curl -fsSLO https://raw.githubusercontent.com/ethan-cur/llm-relay-bench/main/relay_bench.py
+export LLM_API_KEY=...            # read from the environment, never printed or saved
+
+# Claude Code style endpoint (ANTHROPIC_BASE_URL)
+python3 relay_bench.py --anthropic https://relay.example.com --anthropic-model &lt;claude-model-id&gt;
+
+# OpenAI-compatible + Codex Responses
+python3 relay_bench.py --openai https://relay.example.com/v1 --openai-model &lt;model-id&gt; \
+                       --responses https://relay.example.com/v1 --responses-model &lt;model-id&gt;
+
+# 10 runs, a label for where you are, JSON to a file
+python3 relay_bench.py --anthropic https://relay.example.com --anthropic-model &lt;id&gt; \
+                       --runs 10 --label &quot;Shanghai, home fiber&quot; --out result.json
+</code></pre>
+<p>Options: <code>--auth x-api-key</code> (Anthropic header style), <code>--pause</code> seconds between runs (default 6, to stay under typical 10 req/min limits), <code>--skip-fidelity</code>, <code>--skip-errors</code>, <code>--key-env MY_VAR</code>.</p>
+<h2>Method (so results are comparable)</h2>
+<ol>
+<li><strong>Same task everywhere</strong>: a fixed 1-line prompt, 16 output tokens, streaming on. TTFT = time from sending the request to the first text, reasoning or tool delta.</li>
+<li><strong>No cache cheating</strong>: every latency prompt carries a random nonce.</li>
+<li><strong>Report the median and p90, never the best run.</strong> Report error rate next to latency; a fast relay that fails 1 in 5 requests is not fast.</li>
+<li><strong>State where you tested from</strong> (<code>--label</code>): city, ISP, wired or Wi-Fi. Latency to a relay is mostly geography.</li>
+<li><strong>Publish the raw JSON</strong>, not just a chart. The report contains no key.</li>
+<li><strong>Fidelity results are signals, not proof.</strong> A matching <code>model</code> field and working prompt caching are consistent with a genuine upstream model; they cannot prove it. Anyone who claims a single test "proves" model authenticity is overselling.</li>
+</ol>
+<h3>A common false alarm: usage with prompt caching</h3>
+<p>With Anthropic prompt caching, <code>input_tokens</code> only counts the <strong>uncached</strong> part. The real prompt size is <code>input_tokens + cache_creation_input_tokens + cache_read_input_tokens</code>. Self-consistency checks that read <code>input_tokens</code> alone will flag honest providers. This tool sums all three.</p>
+<h2>Contributing results</h2>
+<p>Open a pull request adding your JSON under <code>results/YYYY-MM-DD/&lt;relay&gt;-&lt;label&gt;.json</code>. Please don't edit other people's files, and say if you work for the relay you tested.</p>
+<h2>Related</h2>
+<ul>
+<li><a href="https://github.com/ethan-cur/llm-endpoint-check">llm-endpoint-check</a>: one-shot "why does my Base URL return 404/401/HTML" diagnosis.</li>
+<li><a href="https://ethan-cur.github.io/claude-code-config-generator/">claude-code-config-generator</a>: generate Claude Code / Codex CLI config for any endpoint.</li>
+<li><a href="https://ethan-cur.github.io/claude-code-custom-base-url/">claude-code-custom-base-url</a>: setup guide and troubleshooting table in 5 languages.</li>
+</ul>
+<h2>Disclosure</h2>
+<p>Maintained by the team that operates <a href="https://qcode.cc">qcode.cc</a>, an API relay for Claude Code and Codex CLI. We wrote this so people can check relays (ours included) themselves. It is vendor-neutral and has no built-in list of providers. Contact: hi@qcode.cc</p>
+<h2>License</h2>
+<p>MIT</p>
+</main></body></html>
