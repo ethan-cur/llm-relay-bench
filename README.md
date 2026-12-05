@@ -59,6 +59,7 @@ Open a pull request adding your JSON under `results/YYYY-MM-DD/<relay>-<label>.j
 - [llm-endpoint-check](https://github.com/ethan-cur/llm-endpoint-check): one-shot "why does my Base URL return 404/401/HTML" diagnosis.
 - [claude-code-config-generator](https://ethan-cur.github.io/claude-code-config-generator/): generate Claude Code / Codex CLI config for any endpoint.
 - [claude-code-custom-base-url](https://ethan-cur.github.io/claude-code-custom-base-url/): setup guide and troubleshooting table in 5 languages.
+- [Setup cheat sheet in 11 languages](https://ethan-cur.github.io/claude-code-custom-base-url/guides/) (Claude Code, Codex CLI, Antigravity CLI, OpenCode; EN / 中文 / Türkçe / Tiếng Việt / 日本語 / Deutsch / Español / Indonesia / Русский / Português / 한국어), plus [Gemini](https://ethan-cur.github.io/claude-code-custom-base-url/gemini/), [OpenCode](https://ethan-cur.github.io/claude-code-custom-base-url/opencode/) and [Codex](https://ethan-cur.github.io/claude-code-custom-base-url/codex/) pages.
 
 ## Disclosure
 
